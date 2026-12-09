@@ -168,7 +168,7 @@
             <div class="registro-topo">
               <div><span class="texto-menor">${e.area} · ${e.identificacao} · protocolo ${e.protocolo}</span><strong>${e.nome}</strong></div>
               <div class="registro-selos">
-                ${ui.seloStatus(e.status)}${ui.seloEnvio(e.situacaoEnvio)}
+                ${ui.seloStatus(e.status)}${ui.seloEnvio(e.situacaoEnvio)}${ui.seloLiberacao(e)}
                 ${e.correcoes && e.correcoes.length ? ui.seloSimples('Corrigido pelo administrador', 'selo-info', 'editar') : ''}
               </div>
             </div>

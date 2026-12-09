@@ -235,6 +235,12 @@
     concluido: ['selo-registrada', 'checkCirculo'], concluido_nc: ['selo-cancelada', 'alerta'], descartado: ['selo-desconsiderada', 'anular']
   };
   ui.seloStatus = (s) => { const x = SELO_STATUS[s] || ['selo-neutro', 'info']; return html`<span class="selo ${x[0]}">${icone(x[1], 14)}${cfg.ROTULO_STATUS[s] || s}</span>`; };
+  /* checklist com NC: liberado na reavaliação, aguardando reavaliação ou não liberado */
+  ui.seloLiberacao = (e) => {
+    if (!e || e.status !== cfg.STATUS.CONCLUIDO_NC) return '';
+    if (CKL.execucoes.resultado(e).equipamentosLiberados) return ui.seloSimples('Liberado na reavaliação', 'selo-registrada', 'checkCirculo');
+    return CKL.execucoes.itensParaReavaliar(e).length ? ui.seloSimples('Aguardando reavaliação', 'selo-pendente', 'relogio') : ui.seloSimples('Não liberado', 'selo-cancelada', 'x');
+  };
   /* resultado de um item: C, NC ou equipamento não solicitado */
   const SELO_AVALIACAO = { C: ['selo-registrada', 'check'], NC: ['selo-cancelada', 'x'], NS: ['selo-neutro', 'menos'] };
   ui.seloAvaliacao = (a, curto) => {

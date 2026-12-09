@@ -431,6 +431,8 @@
         return rpc('ckl_enviar_execucao', { execucao: e, fotos: metas, naoConformidades: ncs || [], eventos: eventos });
       }).then(function (r) {
         if (r && r.situacao === 'ja_concluido') throw Erro('Este checklist já tinha sido enviado por outro aparelho.');
+        // servidor sem o SQL 06 ignora a reavaliação feita depois do envio: avisa em vez de dar como enviado
+        if (r && r.situacao === 'ja_recebido' && exec.reavaliadoAposEnvio) throw Erro('O servidor ainda não aceita reavaliação depois do envio. Peça ao administrador para rodar o arquivo supabase/06_reavaliacao_apos_envio.sql.');
       });
     },
     /* registro de veículo (conferência ou autorização): só vai depois de enviado; fotos no mesmo bucket */

@@ -49,7 +49,7 @@
                     <td class="nowrap">${util.fmtData(e.dataExecucao)}</td>
                     <td class="nowrap">${util.fmtHora(e.iniciadoEm).slice(0, 5)} – ${e.concluidoEm ? util.fmtHora(e.concluidoEm).slice(0, 5) : '…'}</td>
                     <td>${e.area}</td><td><strong>${e.nome}</strong><div class="texto-menor">${e.identificacao} · ${e.protocolo}</div></td>
-                    <td>${e.responsavelNome}</td><td>${ui.seloStatus(e.status)}</td>
+                    <td>${e.responsavelNome}</td><td>${ui.seloStatus(e.status)}${ui.seloLiberacao(e)}</td>
                     <td class="num">${r.conformes}</td><td class="num">${r.naoConformes}</td><td class="num">${r.naoSolicitados}</td>
                     <td>${abertasPor[e.id] ? ui.seloSimples(String(abertasPor[e.id]), 'selo-cancelada', 'alerta') : '—'}</td>
                     <td>${ui.seloEnvio(e.situacaoEnvio)}</td>

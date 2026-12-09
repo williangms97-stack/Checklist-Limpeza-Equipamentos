@@ -12,6 +12,7 @@
     criacao: 'Criação',
     inicio: 'Início do checklist',
     envio: 'Envio do checklist',
+    reavaliacao: 'Reavaliação depois do envio',
     edicao: 'Edição',
     correcao: 'Correção pelo administrador',
     nova_versao: 'Nova versão do modelo',

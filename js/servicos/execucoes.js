@@ -12,6 +12,9 @@
    - Fotos: sempre opcionais.
    - Depois de enviado, o checklist não muda mais pelo aplicativo. Correção só pelo
      administrador, com motivo, e tudo fica no histórico.
+   - Exceção: checklist enviado com item NC ainda não liberado pode ser reaberto por quem
+     o fez SÓ para registrar as reavaliações desses itens (até 3 no total). Sem liberar
+     todos os itens NC, a próxima cultivar não pode entrar nos equipamentos.
    - Cada checklist guarda a cópia da versão do modelo usada naquele dia.
    ========================================================================== */
 (function (global) {
@@ -148,8 +151,23 @@
     });
   }
 
+  /** Itens NC que ainda podem ser reavaliados (não liberados e com rodada sobrando). */
+  function itensParaReavaliar(e) {
+    return itens(e).filter(function (i) {
+      var r = e.respostas[i.id];
+      return r && r.avaliacao === 'NC' && situacaoFinal(r) === 'NC' && (r.reavaliacoes || []).length < cfg.MAX_REAVALIACOES;
+    });
+  }
+  /** Checklist enviado com itens NC pendentes de reavaliação, aberto por quem o fez. */
+  function podeReavaliarEnviado(e) {
+    var u = CKL.auth.usuario();
+    return !!e && !!u && e.status === ST.CONCLUIDO_NC && e.responsavelId === u.id && itensParaReavaliar(e).length > 0;
+  }
+
   var execucoes = CKL.execucoes = {
     rotulo: rotulo,
+    itensParaReavaliar: itensParaReavaliar,
+    podeReavaliarEnviado: podeReavaliarEnviado,
     situacaoFinal: situacaoFinal,
     rodadaLiberacao: rodadaLiberacao,
     resultado: resultado,
@@ -245,6 +263,45 @@
         if (r.reavaliacoes.length >= cfg.MAX_REAVALIACOES) throw Erro('Já foram feitas as ' + cfg.MAX_REAVALIACOES + ' reavaliações previstas.');
         r.reavaliacoes.push({ rodada: r.reavaliacoes.length + 1, resultado: resultadoReav, em: util.agora() });
       });
+    },
+    /**
+     * Reavaliação de item NC depois do envio (o checklist foi reprovado e a limpeza refeita).
+     * Fica gravada na hora, com data, hora e quem fez; não dá para desfazer pelo aplicativo.
+     * Quando todos os itens NC ficam liberados, o termo da UBS passa a "Liberada".
+     */
+    reavaliarEnviado: function (id, itemId, resultadoReav) {
+      if (resultadoReav !== 'C' && resultadoReav !== 'NC') return Promise.reject(Erro('Reavaliação inválida.'));
+      return emOrdem(function () {
+        return Promise.all([repo().execucoes.obter(id), repo().naoConformidades.obter(id + ':' + itemId)]).then(function (x) {
+          var e = x[0], n = x[1], u = CKL.auth.exigirLogin();
+          if (!e) throw Erro('Checklist não encontrado.');
+          if (e.status !== ST.CONCLUIDO_NC) throw Erro('Só checklist enviado com não conformidade pode ser reavaliado.');
+          if (e.responsavelId !== u.id) throw Erro('Este checklist foi feito por ' + e.responsavelNome + '. Só ele pode registrar a reavaliação.');
+          var item = itens(e).filter(function (i) { return i.id === itemId; })[0];
+          if (!item || !itensParaReavaliar(e).some(function (i) { return i.id === itemId; })) throw Erro('Este item não tem reavaliação pendente.');
+          var r = resposta(e, itemId), agora = util.agora();
+          var rv = { rodada: r.reavaliacoes.length + 1, resultado: resultadoReav, em: agora, porId: u.id, porNome: u.nome, aposEnvio: true };
+          r.reavaliacoes.push(rv);
+          e.resultado = resultado(e);
+          e.reavaliadoAposEnvio = true;
+          var evs = [H().evento({ entidade: 'execucao', entidadeId: e.id, rotulo: rotulo(e), acao: 'reavaliacao', campo: 'Item ' + item.ordem + ' — ' + item.texto,
+            valorAnterior: 'NC', valorNovo: rv.rodada + 'ª reavaliação: ' + (resultadoReav === 'C' ? 'C — liberado' : 'continua NC') })];
+          if (e.resultado.equipamentosLiberados) {
+            e.liberadoEm = agora;
+            if (e.modelo.temTermo && e.termo !== cfg.TERMO.LIBERADA) {
+              evs.push(H().evento({ entidade: 'execucao', entidadeId: e.id, rotulo: rotulo(e), acao: 'reavaliacao', campo: 'Termo de conclusão',
+                valorAnterior: cfg.ROTULO_TERMO[e.termo] || '', valorNovo: cfg.ROTULO_TERMO[cfg.TERMO.LIBERADA] + ' (todos os equipamentos liberados na reavaliação)' }));
+              e.termo = cfg.TERMO.LIBERADA;
+            }
+          }
+          var extras = [];
+          if (n) {
+            extras.push({ colecao: 'naoConformidades', tipo: 'salvar', valor: Object.assign({}, n, {
+              reavaliacoes: copia(r.reavaliacoes), liberadoNaRodada: rodadaLiberacao(r), atualizadoEm: agora }) });
+          }
+          return gravar(e, extras.concat(H().operacoes(evs)));
+        });
+      }).then(function (e) { CKL.eventos.emitir('nc:alterado'); return e; });
     },
     /** Desfaz a última reavaliação (enquanto o checklist não foi enviado). */
     desfazerReavaliacao: function (id, itemId) {

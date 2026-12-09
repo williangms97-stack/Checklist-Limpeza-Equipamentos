@@ -194,7 +194,7 @@
               <strong>${e.nome}</strong>
               <span>${e.identificacao} · ${util.fmtDataHora(e.iniciadoEm)}</span>
               <span>${e.status === ST.EM_ANDAMENTO ? r.avaliados + ' de ' + r.total + ' itens avaliados' : (r.naoConformes ? util.plural(r.naoConformes, 'item NC', 'itens NC') : 'Todos conformes ou não solicitados')}</span>
-              <span class="op-item-selo selos">${ui.seloStatus(e.status)}${e.status !== ST.EM_ANDAMENTO ? ui.seloEnvio(e.situacaoEnvio) : ''}</span>
+              <span class="op-item-selo selos">${ui.seloStatus(e.status)}${e.status !== ST.EM_ANDAMENTO ? ui.seloEnvio(e.situacaoEnvio) : ''}${ui.seloLiberacao(e)}</span>
             </span>
             <span class="op-item-seta">${icone('avancar', 22)}</span>
           </button>`;
@@ -566,7 +566,8 @@
           const r = CKL.execucoes.resultado(e);
           return ui.confirmar({
             titulo: 'Enviar o checklist?',
-            mensagem: 'Depois de enviado, o checklist não pode mais ser alterado pelo aplicativo. Correções só pelo administrador.',
+            mensagem: 'Depois de enviado, o checklist não pode mais ser alterado pelo aplicativo. Correções só pelo administrador.'
+              + (r.naoLiberados ? ' Os itens NC ainda não liberados poderão ser reavaliados depois, abrindo o checklist em "Enviados por mim".' : ''),
             detalhe: r.total + ' itens · ' + r.conformes + ' C · ' + r.naoConformes + ' NC · ' + r.naoSolicitados + ' não solicitados' + (e.modelo.temTermo ? ' · UBS ' + cfg.ROTULO_TERMO[e.termo] : ''),
             rotuloConfirmar: 'Enviar'
           }).then((ok) => {
@@ -574,6 +575,31 @@
             return ui.ocupar(botao, () => CKL.execucoes.finalizar(e.id)).then((x) => { exec = x; ir('enviado', { execId: x.id }); });
           });
         }).catch((er) => { ui.erro(er); if (er && er.pendencias) telaRevisao(); });
+      }
+      /* reavaliação de item NC de checklist já enviado: fica gravada na hora, sem desfazer */
+      function reavaliarEnviado(botao) {
+        const itemId = botao.dataset.item, v = botao.dataset.valor;
+        carregarExec().then((e) => {
+          const item = CKL.execucoes.itens(e).filter((i) => i.id === itemId)[0];
+          const rodada = ((e.respostas[itemId] || {}).reavaliacoes || []).length + 1;
+          return ui.confirmar({
+            titulo: rodada + 'ª reavaliação: ' + (v === 'C' ? 'C — liberado' : 'ainda NC') + '?',
+            mensagem: 'A reavaliação fica registrada com data, hora e seu nome, e não pode ser desfeita pelo aplicativo.',
+            detalhe: item ? 'Item ' + item.ordem + ' — ' + item.texto : '',
+            rotuloConfirmar: 'Registrar'
+          }).then((ok) => {
+            if (!ok) return;
+            return ui.ocupar(botao, () => CKL.execucoes.reavaliarEnviado(e.id, itemId, v)).then((x) => {
+              exec = x;
+              const res = CKL.execucoes.resultado(x);
+              ui.aviso(res.equipamentosLiberados ? 'Todos os equipamentos liberados. A próxima cultivar pode entrar.' : 'Reavaliação registrada.', 'ok', 6000);
+              return telaVer().then(() => {
+                const el = elConteudo.querySelector('[data-item-ver="' + itemId + '"]');
+                if (el && !res.equipamentosLiberados) el.scrollIntoView({ block: 'center' });
+              });
+            });
+          });
+        }).catch(ui.erro);
       }
       function descartar() {
         ui.confirmar({
@@ -587,6 +613,18 @@
       }
 
       /* ---------------- Enviado / consulta ---------------- */
+      /* Checklist enviado com NC: a próxima cultivar só entra quando todos os itens NC forem liberados. */
+      function avisoLiberacao(e) {
+        if (e.status !== ST.CONCLUIDO_NC) return '';
+        const r = CKL.execucoes.resultado(e), pend = CKL.execucoes.itensParaReavaliar(e).length;
+        if (r.equipamentosLiberados) {
+          return html`<div class="alerta alerta-ok">${icone('checkCirculo', 20)}<span><strong>Equipamentos liberados na reavaliação</strong>${e.liberadoEm ? ' em ' + util.fmtDataHora(e.liberadoEm) : ''}. A próxima cultivar pode entrar.</span></div>`;
+        }
+        if (pend) {
+          return html`<div class="alerta alerta-alerta">${icone('alerta', 20)}<span><strong>${util.plural(pend, 'item NC aguardando', 'itens NC aguardando')} reavaliação.</strong> A próxima cultivar só pode entrar depois que todos forem liberados.${e.responsavelId === usuario.id ? '' : ' Só ' + e.responsavelNome + ' pode registrar a reavaliação.'}</span></div>`;
+        }
+        return html`<div class="alerta alerta-erro">${icone('x', 20)}<span><strong>Não liberado:</strong> item continua NC depois das ${cfg.MAX_REAVALIACOES} reavaliações. Faça um novo checklist depois de nova limpeza.</span></div>`;
+      }
       function telaEnviado() {
         return carregarExec().then((e) => {
           topo('Checklist enviado', e.nome, false);
@@ -595,12 +633,14 @@
             <div class="op-sucesso">
               <span class="op-sucesso-icone">${icone('checkCirculo', 44)}</span>
               <h1>Checklist concluído</h1>
-              <div class="op-sucesso-envio">${ui.seloStatus(e.status)}${ui.seloEnvio(e.situacaoEnvio)}</div>
+              <div class="op-sucesso-envio">${ui.seloStatus(e.status)}${ui.seloEnvio(e.situacaoEnvio)}${ui.seloLiberacao(e)}</div>
               <div class="op-protocolo"><span>Protocolo</span><strong>${e.protocolo}</strong></div>
               ${ui.dados([['Checklist', e.nome + ' · ' + e.identificacao], ['Data', util.fmtData(e.dataExecucao)],
                 ['Conclusão', util.fmtDataHora(e.concluidoEm)], ['Resultado', r.conformes + ' C · ' + r.naoConformes + ' NC · ' + r.naoSolicitados + ' não solicitados'],
                 e.modelo.temTermo ? ['Termo', 'UBS ' + cfg.ROTULO_TERMO[e.termo]] : null], 'dados-2col')}
+              ${avisoLiberacao(e)}
               <div class="op-sucesso-acoes">
+                ${CKL.execucoes.podeReavaliarEnviado(e) ? html`<button type="button" class="btn btn-primario btn-g btn-bloco" data-acao="ver" data-exec="${e.id}">${icone('checkCirculo', 20)}<span>Reavaliar itens NC</span></button>` : ''}
                 <button type="button" class="btn btn-secundario btn-g btn-bloco" data-acao="pdf">${icone('pdf', 20)}<span>Gerar relatório PDF</span></button>
                 ${CKL.arquivos.podeCompartilhar() ? html`<button type="button" class="btn btn-secundario btn-g btn-bloco" data-acao="compartilhar">${icone('compartilhar', 20)}<span>Compartilhar PDF</span></button>` : ''}
               </div>
@@ -613,24 +653,35 @@
           if (!e) { ir('inicio'); return; }
           topo(e.nome, e.identificacao + ' · ' + util.fmtData(e.dataExecucao), true);
           const r = e.resultado || CKL.execucoes.resultado(e);
+          const podeReav = CKL.execucoes.podeReavaliarEnviado(e);
           elConteudo.innerHTML = html`
             <div class="cartao">
-              <div class="selos">${ui.seloStatus(e.status)}${ui.seloEnvio(e.situacaoEnvio)}${e.correcoes && e.correcoes.length ? ui.seloSimples('Corrigido pelo administrador', 'selo-info', 'editar') : ''}</div>
+              <div class="selos">${ui.seloStatus(e.status)}${ui.seloEnvio(e.situacaoEnvio)}${ui.seloLiberacao(e)}${e.correcoes && e.correcoes.length ? ui.seloSimples('Corrigido pelo administrador', 'selo-info', 'editar') : ''}</div>
               ${e.erroEnvio ? html`<div class="alerta alerta-erro">${icone('nuvemErro', 20)}<span>${e.erroEnvio}</span></div>` : ''}
               ${ui.dados([['Protocolo', e.protocolo], ['Início', util.fmtDataHora(e.iniciadoEm)], ['Conclusão', util.fmtDataHora(e.concluidoEm)],
                 ['Cultivar anterior', e.cultivarAnterior], ['Próxima cultivar', e.proximaCultivar], ['Operador do ponto', e.operadorLocal && e.operadorLocal.nome],
                 ['Resultado', r.conformes + ' C · ' + r.naoConformes + ' NC · ' + r.naoSolicitados + ' não solicitados'],
                 e.modelo.temTermo ? ['Termo', 'UBS ' + (cfg.ROTULO_TERMO[e.termo] || '—')] : null,
                 e.observacoes ? { rotulo: 'Observações', valor: e.observacoes, largo: true } : null], 'dados-2col')}
+              ${avisoLiberacao(e)}
             </div>
             <ol class="ck-lista-leitura">
               ${CKL.execucoes.itens(e).map((i) => {
                 const x = e.respostas[i.id] || {};
-                return html`<li class="${x.avaliacao === 'NC' ? 'nc' : ''}">
+                const reav = x.reavaliacoes || [];
+                const pendente = podeReav && CKL.execucoes.itensParaReavaliar(e).some((p) => p.id === i.id);
+                return html`<li class="${x.avaliacao === 'NC' ? 'nc' : ''}" data-item-ver="${i.id}">
                   <span class="ck-item-num">${i.ordem}</span>
                   <div><strong>${i.texto}</strong>
-                    <div class="selos">${ui.seloAvaliacao(x.avaliacao)}${(x.reavaliacoes || []).map((rv) => ui.seloSimples(rv.rodada + 'ª reav.: ' + rv.resultado, rv.resultado === 'C' ? 'selo-registrada' : 'selo-cancelada'))}</div>
+                    <div class="selos">${ui.seloAvaliacao(x.avaliacao)}${reav.map((rv) => ui.seloSimples(rv.rodada + 'ª reav.: ' + rv.resultado, rv.resultado === 'C' ? 'selo-registrada' : 'selo-cancelada'))}</div>
                     ${x.descricao ? html`<p>${x.descricao}</p>` : ''}${x.observacao ? html`<p class="texto-menor">${x.observacao}</p>` : ''}
+                    ${reav.length ? html`<ol class="ck-reav-lista">${reav.map((rv) => html`<li class="${rv.resultado === 'C' ? 'ok' : 'nc'}">${icone(rv.resultado === 'C' ? 'checkCirculo' : 'x', 16)}<span><strong>${rv.rodada}ª reavaliação: ${rv.resultado === 'C' ? 'C — liberado' : 'NC'}</strong> · ${util.fmtDataHora(rv.em)}${rv.aposEnvio ? ' · depois do envio' : ''}</span></li>`)}</ol>` : ''}
+                    ${pendente ? html`
+                      <div class="ck-reav-botoes">
+                        <span>Depois da nova limpeza, registre a ${reav.length + 1}ª reavaliação:</span>
+                        <button type="button" class="btn btn-secundario ck-reav-c" data-acao="reav-enviado" data-item="${i.id}" data-valor="C">${icone('check', 18)}<span>C — liberado</span></button>
+                        <button type="button" class="btn btn-secundario ck-reav-nc" data-acao="reav-enviado" data-item="${i.id}" data-valor="NC">${icone('x', 18)}<span>Ainda NC</span></button>
+                      </div>` : ''}
                     ${(x.fotos || []).length ? html`<span class="ck-fotos-lista" data-fotos="${i.id}"></span>` : ''}
                   </div></li>`;
               })}
@@ -674,6 +725,7 @@
           } else trocar();
         }
         else if (a === 'reavaliar') aplicar(() => CKL.execucoes.reavaliar(exec.id, b.dataset.item, b.dataset.valor), b.dataset.item);
+        else if (a === 'reav-enviado') reavaliarEnviado(b);
         else if (a === 'desfazer-reav') aplicar(() => CKL.execucoes.desfazerReavaliacao(exec.id, b.dataset.item), b.dataset.item);
         else if (a === 'ver-foto') verFoto(b.dataset.item, b.dataset.fotoId);
         else if (a === 'revisar') ir('revisao');

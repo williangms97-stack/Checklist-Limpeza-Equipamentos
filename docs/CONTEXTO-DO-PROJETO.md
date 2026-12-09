@@ -22,6 +22,12 @@ Decisões validadas com o usuário em 23/11/2026 (detalhes em `ANALISE-DOS-CHECK
   automáticas.
 - **Item NC:** descrição obrigatória; até **3 reavaliações** (C/NC + data/hora). Quando uma
   reavaliação dá C, o equipamento foi liberado naquela rodada (o sistema mostra "liberado na 2ª").
+- **Reavaliação depois do envio (1.4.0):** a próxima cultivar só entra quando todos os itens NC forem
+  liberados. Se o checklist foi enviado com item NC ainda não liberado, quem o fez abre em "Enviados por
+  mim" e registra só as reavaliações desses itens (até completar 3), com data, hora e nome, sem desfazer.
+  Com todos liberados, o checklist mostra "Liberado na reavaliação" e o termo da UBS passa a Liberada
+  (fica no histórico). Depois de 3 reavaliações NC: "Não liberado", faz-se um novo checklist.
+  Precisa do `supabase/06_reavaliacao_apos_envio.sql`.
 - **Plano de ação, um por item NC** (O que será feito? · Como? · Quem? · Data prevista de conclusão).
   Obrigatório — "O que", "Quem" e "Data prevista" — enquanto o equipamento não for liberado na
   reavaliação; opcional se foi liberado. ("Como?" sempre opcional.)
@@ -64,7 +70,7 @@ por veículo, preenchido numa tela só (`js/dados/formularios-veiculos.js`, text
   (iniciado por engano, com motivo).
 - Cada checklist guarda: local, checklist, identificação, versão do documento e do modelo (cópia
   congelada do modelo), data, início, conclusão, responsável, operador do ponto, status, resultado.
-- **Depois de enviado, o operador não altera.** Correção só pelo administrador, com motivo
+- **Depois de enviado, o operador não altera** (exceto as reavaliações dos itens NC, acima). Correção só pelo administrador, com motivo
   obrigatório; cada campo alterado vai para o histórico (valor anterior → novo).
 - **Não conformidade não se encerra sozinha** (nem ao concluir o checklist, nem ao liberar na
   reavaliação). Só o administrador encerra, com comentário; pode reabrir com motivo.

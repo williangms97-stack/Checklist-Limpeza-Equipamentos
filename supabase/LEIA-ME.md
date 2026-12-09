@@ -13,6 +13,7 @@ sistema de Fotos TSI: banco, fotos e usuários de um não se misturam com os do 
 | `03_veiculos.sql` | Limpeza de veículos e motivos de autorização (rodar depois do 02) |
 | `04_documentos_veiculo.sql` | Cabeçalho editável das fichas de veículo (rodar depois do 03) |
 | `05_modelos_originais.sql` | Carrega no servidor os 16 checklists originais, só os que faltarem (não apaga nada; mostra um resumo no fim) |
+| `06_reavaliacao_apos_envio.sql` | Permite reavaliar, depois do envio, os itens NC ainda não liberados (versão 1.4.0 do aplicativo) |
 | `functions/ckl-usuarios/index.ts` | Função que cria usuários e redefine senhas a partir do painel |
 
 ## 1. Criar o projeto
