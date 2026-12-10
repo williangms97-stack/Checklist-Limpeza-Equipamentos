@@ -57,6 +57,17 @@
         const ncsFiltro = ncs.filter((n) => ids.has(n.execucaoId));
         const ncAbertas = ncsFiltro.filter((n) => n.situacao !== cfg.SITUACAO_NC.ENCERRADA);
         const pct = iniciados ? concluidos / iniciados : 0;
+        // reprovações (NC + reavaliações NC) e tempo de cada item NC até ser liberado
+        let reprov = 0;
+        const temposLib = [];
+        lista.forEach((e) => CKL.execucoes.itens(e).forEach((i) => {
+          const r = e.respostas[i.id];
+          if (!r || r.avaliacao !== 'NC') return;
+          reprov += CKL.execucoes.reprovacoes(r);
+          const min = CKL.execucoes.minutosAteLiberar(r);
+          if (min !== null) temposLib.push(min);
+        }));
+        const mediaLib = temposLib.length ? Math.round(temposLib.reduce((a, b) => a + b, 0) / temposLib.length) : null;
 
         // situação por checklist (modelos ativos dentro do filtro de área / UBS-secador)
         const modelosVisiveis = modelos.filter((m) => m.ativo !== false && (!F.area || m.area === F.area) && (!F.modelo || m.id === F.modelo));
@@ -86,6 +97,10 @@
             <div class="indicador"><span class="indicador-rotulo">Pendentes (em andamento)</span><span class="indicador-valor">${util.fmtNum(andamento, 0)}</span><span class="indicador-nota">iniciados e ainda não enviados</span></div>
             <div class="indicador ${comNc ? 'ck-indicador-nc' : ''}"><span class="indicador-rotulo">Com não conformidades</span><span class="indicador-valor">${util.fmtNum(comNc, 0)}</span>
               <a class="indicador-nota" href="#nc" data-rota-nc>${util.plural(ncAbertas.length, 'NC aberta', 'NCs abertas')}</a></div>
+            <div class="indicador ${reprov ? 'ck-indicador-nc' : ''}"><span class="indicador-rotulo">Reprovações</span><span class="indicador-valor">${util.fmtNum(reprov, 0)}</span>
+              <span class="indicador-nota">avaliações NC + reavaliações NC</span></div>
+            <div class="indicador"><span class="indicador-rotulo">Tempo médio até liberar</span><span class="indicador-valor">${mediaLib === null ? '—' : util.fmtDuracao(mediaLib)}</span>
+              <span class="indicador-nota">${temposLib.length ? 'da NC até a reavaliação C · ' + util.plural(temposLib.length, 'item', 'itens') : 'nenhum item NC liberado no filtro'}</span></div>
           </section>
 
           <section class="cartao cartao-tabela">

@@ -163,7 +163,11 @@
       }
       fonte(doc, false, 8.2);
       var nome = doc.splitTextToSize(t(i.texto), col[1].w - 3);
-      var reav = (r.reavaliacoes || []).map(function (x) { return x.rodada + 'ª: ' + x.resultado + ' · ' + util.fmtDataHora(x.em); });
+      var reav = [];
+      CKL.execucoes.reavaliacoesComTempo(r).forEach(function (x) {
+        var txt = x.rodada + 'ª: ' + x.resultado + ' · ' + util.fmtDataHora(x.em) + (x.minutos !== null ? ' (' + util.fmtDuracao(x.minutos) + ' depois)' : '');
+        reav = reav.concat(doc.splitTextToSize(t(txt), col[4].w - 3));
+      });
       var extras = [];
       if (r.avaliacao === 'NC' && r.descricao) extras.push('Descrição da NC: ' + r.descricao);
       if (r.observacao) extras.push('Observação: ' + r.observacao);
@@ -233,7 +237,7 @@
 
   /* ---------- Documento ---------- */
   function montar(e, fotos, ncs) {
-    var doc = novoDocumento(), p = new Pagina(doc, e), m = e.modelo, res = e.resultado || CKL.execucoes.resultado(e);
+    var doc = novoDocumento(), p = new Pagina(doc, e), m = e.modelo, res = CKL.execucoes.resultado(e);
     p.nova();
 
     tituloSecao(p, 'Identificação do checklist');
@@ -257,7 +261,9 @@
     tituloSecao(p, 'Avaliação');
     tabelaItens(p, e);
     if (m.notaReavaliacao) paragrafo(p, m.notaReavaliacao, { tam: 7.8, cor: COR.tinta3 });
-    paragrafo(p, 'Reavaliação: ' + (res.rodadaLiberacao ? 'liberado na ' + res.rodadaLiberacao + 'ª reavaliação' : res.naoConformes ? (res.naoLiberados ? 'equipamento(s) não liberado(s) após as reavaliações' : '—') : 'não houve item NC'), { tam: 8.6, negrito: true });
+    paragrafo(p, 'Reavaliação: ' + (res.rodadaLiberacao ? 'liberado na ' + res.rodadaLiberacao + 'ª reavaliação' : res.naoConformes ? (res.naoLiberados ? 'equipamento(s) não liberado(s) após as reavaliações' : '—') : 'não houve item NC')
+      + (res.naoConformes ? ' · ' + util.plural(res.reprovacoes, 'reprovação', 'reprovações') + ' (NC + reavaliações NC)' : '')
+      + (res.minutosAteLiberar !== null ? ' · tempo da NC até liberar: ' + util.fmtDuracao(res.minutosAteLiberar) : ''), { tam: 8.6, negrito: true });
 
     if (m.temTermo) {
       tituloSecao(p, 'Termo de conclusão da inspeção');
@@ -301,8 +307,10 @@
       var rod = CKL.execucoes.rodadaLiberacao(r);
       grade(p, [
         ['Data de aplicação do Check List', util.fmtData(e.dataExecucao)], ['Registrada em', util.fmtDataHora(r.em)], ['Responsável pelo registro', e.responsavelNome],
-        ['Descrição da NC', r.descricao], ['Reavaliações', (r.reavaliacoes || []).map(function (x) { return x.rodada + 'ª ' + x.resultado; }).join(', ') || 'Nenhuma'],
-        ['Situação do equipamento', rod ? 'Liberado na ' + rod + 'ª reavaliação' : 'Não liberado'],
+        ['Descrição da NC', r.descricao],
+        ['Reavaliações', CKL.execucoes.reavaliacoesComTempo(r).map(function (x) { return x.rodada + 'ª ' + x.resultado + ' · ' + util.fmtDataHora(x.em) + (x.minutos !== null ? ' (' + util.fmtDuracao(x.minutos) + ' depois)' : ''); }).join('; ') || 'Nenhuma'],
+        ['Reprovações', util.plural(CKL.execucoes.reprovacoes(r), 'reprovação', 'reprovações') + ' (NC + reavaliações NC)'],
+        ['Situação do equipamento', rod ? 'Liberado na ' + rod + 'ª reavaliação' + (CKL.execucoes.minutosAteLiberar(r) !== null ? ', ' + util.fmtDuracao(CKL.execucoes.minutosAteLiberar(r)) + ' depois da NC' : '') : 'Não liberado'],
         ['O que será feito?', pl.oQue], ['Como?', pl.como], ['Quem?', pl.quem],
         ['Data prevista de conclusão', pl.dataPrevista ? util.fmtData(pl.dataPrevista) : ''],
         n && n.encerramento ? ['Encerramento', util.fmtDataHora(n.encerramento.em) + ' · ' + n.encerramento.porNome + ' · ' + n.encerramento.comentario] : null

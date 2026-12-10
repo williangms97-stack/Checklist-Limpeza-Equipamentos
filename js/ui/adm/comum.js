@@ -142,8 +142,9 @@
           ${fotos.length ? html`<div class="ck-fotos-lista">${fotos.map((f) => html`<button type="button" class="ck-mini" data-acao="foto" data-foto-id="${f.id}" aria-label="Ver fotografia do item ${i.ordem}"><img src="${f.miniatura}" alt=""></button>`)}</div>` : ''}</td>
         <td>${ui.seloAvaliacao(r.avaliacao, true)}</td>
         <td class="nowrap">${r.em ? util.fmtDataHora(r.em) : '—'}</td>
-        <td>${(r.reavaliacoes || []).length ? (r.reavaliacoes || []).map((x) => html`<div class="nowrap">${x.rodada}ª: <strong>${x.resultado}</strong> · ${util.fmtDataHora(x.em)}</div>`) : '—'}</td>
-        <td>${fin === 'NC' ? ui.seloSimples('Não liberado', 'selo-cancelada', 'x') : rod ? ui.seloSimples('Liberado na ' + rod + 'ª', 'selo-registrada', 'check') : ui.seloAvaliacao(fin, true)}</td>
+        <td>${(r.reavaliacoes || []).length ? CKL.execucoes.reavaliacoesComTempo(r).map((x) => html`<div class="nowrap">${x.rodada}ª: <strong>${x.resultado}</strong> · ${util.fmtDataHora(x.em)}${x.minutos !== null ? html` <span class="texto-menor">(${util.fmtDuracao(x.minutos)} depois)</span>` : ''}</div>`) : '—'}</td>
+        <td>${fin === 'NC' ? ui.seloSimples('Não liberado', 'selo-cancelada', 'x') : rod ? ui.seloSimples('Liberado na ' + rod + 'ª', 'selo-registrada', 'check') : ui.seloAvaliacao(fin, true)}
+          ${r.avaliacao === 'NC' ? html`<div class="texto-menor nowrap">${util.plural(CKL.execucoes.reprovacoes(r), 'reprovação', 'reprovações')}${rod && CKL.execucoes.minutosAteLiberar(r) !== null ? ' · liberado em ' + util.fmtDuracao(CKL.execucoes.minutosAteLiberar(r)) : ''}</div>` : ''}</td>
       </tr>`;
   }
 
@@ -159,7 +160,7 @@
         fotos = r[1] || [];
         if (!e) { m.definirConteudo(html`<p>Checklist não encontrado.</p>`); return; }
         m.el.querySelector('.modal-topo h2').textContent = e.nome + ' · ' + util.fmtData(e.dataExecucao);
-        const res = e.resultado || CKL.execucoes.resultado(e), mod = e.modelo;
+        const res = CKL.execucoes.resultado(e), mod = e.modelo;
         const porId = {};
         fotos.forEach((f) => { porId[f.id] = f; });
         let secao = null;
@@ -177,6 +178,7 @@
               <div><span>Itens avaliados</span><strong>${res.avaliados} / ${res.total}</strong></div>
               <div><span>Conformes (C)</span><strong>${res.conformes}</strong></div>
               <div class="${res.naoConformes ? 'ck-tem-nc' : ''}"><span>Não conformes (NC)</span><strong>${res.naoConformes}</strong></div>
+              ${res.naoConformes ? html`<div class="ck-tem-nc"><span>Reprovações (NC + reavaliações NC)</span><strong>${res.reprovacoes}</strong></div>` : ''}
               <div><span>Não solicitados</span><strong>${res.naoSolicitados}</strong></div>
               <div><span>${mod.temTermo ? 'Termo de conclusão' : 'Equipamentos não liberados'}</span><strong>${mod.temTermo ? (cfg.ROTULO_TERMO[e.termo] || '—') : res.naoLiberados}</strong></div>
             </div>
@@ -186,6 +188,7 @@
               ['Cultivar anterior', e.cultivarAnterior], ['Próxima cultivar', e.proximaCultivar],
               ['Versão do documento / modelo', (mod.versaoDocumento || '—') + ' / ' + (e.versaoModelo || 1)],
               ['Reavaliação', res.rodadaLiberacao ? 'Liberado na ' + res.rodadaLiberacao + 'ª reavaliação' : res.naoConformes ? '—' : 'Não houve NC'],
+              res.minutosAteLiberar !== null ? ['Tempo da 1ª NC até liberar', util.fmtDuracao(res.minutosAteLiberar)] : null,
               e.observacoes ? { rotulo: 'Observações', valor: e.observacoes, largo: true } : null
             ], 'dados-3col')}
             ${e.operadorLocal && e.operadorLocal.assinatura ? html`<figure class="ck-assinatura-vista"><img src="${e.operadorLocal.assinatura}" alt="Assinatura do operador do ponto"><figcaption>Assinatura de ${e.operadorLocal.nome}${e.operadorLocal.assinadoEm ? ' · ' + util.fmtDataHora(e.operadorLocal.assinadoEm) : ''}</figcaption></figure>` : ''}
@@ -242,8 +245,9 @@
   }
   function formularioCorrecao(e, cultivares, aoSalvar) {
     const opcoes = cfg.AVALIACOES.map((a) => ({ valor: a, rotulo: cfg.ROTULO_AVALIACAO[a] }));
+    const campoDh = util.paraCampoDataHora;
     const m = ui.modal({
-      titulo: 'Corrigir checklist: ' + e.nome, largura: 'g',
+      titulo: 'Corrigir checklist: ' + e.nome, largura: 'xg',
       conteudo: html`
         <form id="form-correcao" class="formulario" novalidate>
           <p class="texto-menor">Altere só o que precisa ser corrigido. Cada campo alterado fica no histórico com o valor anterior, o novo, quem corrigiu e o motivo.
@@ -255,11 +259,20 @@
             ${e.modelo.temTermo ? html`<div class="campo"><label for="co-termo">Termo de conclusão</label><select id="co-termo">${ui.opcoes([{ valor: 'liberada', rotulo: 'Liberada' }, { valor: 'nao_liberada', rotulo: 'Não Liberada' }], e.termo)}</select></div>` : ''}
           </div>
           <div class="campo"><label for="co-obs">Observações</label><textarea id="co-obs" rows="2">${e.observacoes || ''}</textarea></div>
+          <span class="op-rotulo-g">Data e horários</span>
+          <p class="texto-menor">Vêm do relógio do celular. Corrija só se o checklist foi lançado depois (por exemplo, preenchido no papel) ou se o relógio estava errado.</p>
+          <div class="formulario-linha">
+            <div class="campo"><label for="co-data">Data do checklist</label><input id="co-data" type="date" value="${e.dataExecucao || ''}"></div>
+            <div class="campo"><label for="co-inicio">Início</label><input id="co-inicio" type="datetime-local" value="${campoDh(e.iniciadoEm)}"></div>
+            <div class="campo"><label for="co-fim">Conclusão</label><input id="co-fim" type="datetime-local" value="${campoDh(e.concluidoEm)}"></div>
+          </div>
           <div class="tabela-rolagem"><table class="tabela tabela-compacta">
-            <thead><tr><th class="num">Nº</th><th>Item</th><th>Avaliação</th><th>Descrição da NC</th><th>Observação</th></tr></thead>
+            <thead><tr><th class="num">Nº</th><th>Item</th><th>Avaliação</th><th>Data/hora da avaliação</th><th>Reavaliações (data/hora)</th><th>Descrição da NC</th><th>Observação</th></tr></thead>
             <tbody>${CKL.execucoes.itens(e).map((i) => { const r = e.respostas[i.id] || {}; return html`
               <tr data-item="${i.id}"><td class="num">${i.ordem}</td><td>${i.texto}</td>
                 <td><select data-c="avaliacao" aria-label="Avaliação do item ${i.ordem}">${ui.opcoes(opcoes, r.avaliacao)}</select></td>
+                <td><input type="datetime-local" data-c="em" value="${campoDh(r.em)}" aria-label="Data e hora da avaliação do item ${i.ordem}"></td>
+                <td>${(r.reavaliacoes || []).length ? (r.reavaliacoes || []).map((x, k) => html`<label class="ck-co-reav"><span>${x.rodada}ª ${x.resultado}</span><input type="datetime-local" data-reav="${k}" value="${campoDh(x.em)}" aria-label="Data e hora da ${x.rodada}ª reavaliação do item ${i.ordem}"></label>`) : '—'}</td>
                 <td><textarea data-c="descricao" rows="1" aria-label="Descrição da NC do item ${i.ordem}">${r.descricao || ''}</textarea></td>
                 <td><textarea data-c="observacao" rows="1" aria-label="Observação do item ${i.ordem}">${r.observacao || ''}</textarea></td></tr>`; })}</tbody>
           </table></div>
@@ -277,9 +290,21 @@
             if (av !== r.avaliacao) d.avaliacao = av;
             if (util.limpar(de) !== util.limpar(r.descricao)) d.descricao = de;
             if (util.limpar(ob) !== util.limpar(r.observacao)) d.observacao = ob;
+            // só manda o horário que foi mexido (o campo não guarda os segundos)
+            const em = tr.querySelector('[data-c=em]').value;
+            if (em !== campoDh(r.em)) d.em = util.deCampoDataHora(em);
+            const reav = [];
+            tr.querySelectorAll('[data-reav]').forEach((inp) => {
+              const x = (r.reavaliacoes || [])[+inp.dataset.reav];
+              reav[+inp.dataset.reav] = x && inp.value !== campoDh(x.em) ? util.deCampoDataHora(inp.value) : undefined;
+            });
+            if (reav.some((v) => v !== undefined)) d.reavaliacoesEm = reav;
             if (Object.keys(d).length) itens[tr.dataset.item] = d;
           });
           const mud = { cultivarAnterior: q('#co-ant').value, proximaCultivar: q('#co-prox').value, operadorNome: q('#co-oper').value, observacoes: q('#co-obs').value, itens: itens };
+          if (q('#co-data').value !== (e.dataExecucao || '')) mud.dataExecucao = q('#co-data').value;
+          if (q('#co-inicio').value !== campoDh(e.iniciadoEm)) mud.iniciadoEm = util.deCampoDataHora(q('#co-inicio').value);
+          if (q('#co-fim').value !== campoDh(e.concluidoEm)) mud.concluidoEm = util.deCampoDataHora(q('#co-fim').value);
           if (q('#co-termo')) mud.termo = q('#co-termo').value;
           ui.ocupar(botao, () => CKL.execucoes.corrigir(e.id, mud, q('#co-motivo').value).then(() => { mm.fechar(); ui.aviso('Checklist corrigido. A alteração está no histórico.', 'ok'); aoSalvar(); }))
             .catch((er) => { const x = q('#co-erro'); x.textContent = ui.mensagemDe(er); x.hidden = false; if (!er || !er.amigavel) console.error(er); });
@@ -299,6 +324,7 @@
         return CKL.execucoes.fotosDe(n.execucaoId).catch(() => []).then((fotos) => {
           const minhas = fotos.filter((f) => f.itemId === n.itemId);
           const aberta = n.situacao !== cfg.SITUACAO_NC.ENCERRADA, pl = n.plano || {};
+          const rNc = { avaliacao: 'NC', em: n.registradaEm, reavaliacoes: n.reavaliacoes || [] };
           m.definirConteudo(html`
             <div class="ck-detalhe">
               <div class="registro-topo">
@@ -309,8 +335,11 @@
                 { rotulo: 'Descrição da NC', valor: n.descricao, largo: true },
                 n.observacao ? { rotulo: 'Observação do colaborador', valor: n.observacao, largo: true } : null,
                 ['Registrada em', util.fmtDataHora(n.registradaEm)], ['Responsável pelo registro', n.registradaPorNome],
-                ['Reavaliações', (n.reavaliacoes || []).map((x) => x.rodada + 'ª ' + x.resultado + ' (' + util.fmtDataHora(x.em) + ')').join(' · ') || 'Nenhuma'],
-                ['Situação do equipamento', n.liberadoNaRodada ? 'Liberado na ' + n.liberadoNaRodada + 'ª reavaliação' : 'Não liberado no checklist'],
+                { rotulo: 'Reavaliações', largo: true, valor: CKL.execucoes.reavaliacoesComTempo(rNc).map((x) => x.rodada + 'ª ' + x.resultado + ' (' + util.fmtDataHora(x.em)
+                  + (x.minutos !== null ? ', ' + util.fmtDuracao(x.minutos) + ' depois' : '') + ')').join(' · ') || 'Nenhuma' },
+                ['Reprovações', util.plural(CKL.execucoes.reprovacoes(rNc), 'reprovação', 'reprovações') + ' (NC + reavaliações NC)'],
+                ['Situação do equipamento', n.liberadoNaRodada ? 'Liberado na ' + n.liberadoNaRodada + 'ª reavaliação'
+                  + (CKL.execucoes.minutosAteLiberar(rNc) !== null ? ', ' + util.fmtDuracao(CKL.execucoes.minutosAteLiberar(rNc)) + ' depois da NC' : '') : 'Não liberado no checklist'],
                 n.encerramento ? { rotulo: 'Encerramento', valor: util.fmtDataHora(n.encerramento.em) + ' · ' + n.encerramento.porNome + ' · ' + n.encerramento.comentario, largo: true } : null
               ], 'dados-2col')}
               ${minhas.length ? html`<div class="registro-miniaturas">${minhas.map((f) => html`<a href="${urls.daFoto(f)}" target="_blank" rel="noopener"><img src="${f.miniatura}" alt="Fotografia do item" width="68" height="68"></a>`)}</div>` : ''}

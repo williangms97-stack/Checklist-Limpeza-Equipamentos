@@ -51,6 +51,36 @@
       p2(d.getHours()) + ':' + p2(d.getMinutes()) + (comSegundos ? ':' + p2(d.getSeconds()) : '');
   };
 
+  /** Minutos entre dois carimbos ISO (null se faltar algum) */
+  util.minutosEntre = function (de, ate) {
+    if (!de || !ate) return null;
+    var a = new Date(de), b = new Date(ate);
+    if (isNaN(a) || isNaN(b)) return null;
+    return Math.round((b - a) / 60000);
+  };
+  /** 130 -> "2 h 10 min"; 1500 -> "1 dia 1 h"; 45 -> "45 min" */
+  util.fmtDuracao = function (min) {
+    if (min === null || min === undefined || isNaN(min)) return '—';
+    if (min < 0) return '-' + util.fmtDuracao(-min);
+    var d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60;
+    if (d) return d + (d === 1 ? ' dia' : ' dias') + (h ? ' ' + h + ' h' : '');
+    if (h) return h + ' h' + (m ? ' ' + m + ' min' : '');
+    return m + ' min';
+  };
+  /** Carimbo ISO -> valor de <input type="datetime-local"> (horário local) */
+  util.paraCampoDataHora = function (iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d)) return '';
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  };
+  /** Valor de <input type="datetime-local"> -> carimbo ISO (ou null) */
+  util.deCampoDataHora = function (v) {
+    if (!v) return null;
+    var d = new Date(v);
+    return isNaN(d) ? null : d.toISOString();
+  };
+
   util.fmtHora = function (iso) {
     var d = iso ? new Date(iso) : new Date();
     return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());

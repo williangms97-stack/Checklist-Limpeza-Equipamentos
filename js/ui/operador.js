@@ -363,7 +363,7 @@
               <section class="ck-bloco">
                 <h4>Reavaliação <small>(até ${cfg.MAX_REAVALIACOES})</small></h4>
                 <p class="campo-ajuda">Solicite a limpeza e reavalie. Quando ficar conforme, o equipamento está liberado.</p>
-                ${reav.length ? html`<ol class="ck-reav-lista">${reav.map((x) => html`<li class="${x.resultado === 'C' ? 'ok' : 'nc'}">${icone(x.resultado === 'C' ? 'checkCirculo' : 'x', 16)}<span><strong>${x.rodada}ª reavaliação: ${x.resultado === 'C' ? 'C — liberado' : 'NC'}</strong> · ${util.fmtDataHora(x.em)}</span></li>`)}</ol>` : ''}
+                ${reav.length ? html`<ol class="ck-reav-lista">${CKL.execucoes.reavaliacoesComTempo(r).map((x) => html`<li class="${x.resultado === 'C' ? 'ok' : 'nc'}">${icone(x.resultado === 'C' ? 'checkCirculo' : 'x', 16)}<span><strong>${x.rodada}ª reavaliação: ${x.resultado === 'C' ? 'C — liberado' : 'NC'}</strong> · ${util.fmtDataHora(x.em)}${x.minutos !== null ? ' · ' + util.fmtDuracao(x.minutos) + ' depois' : ''}</span></li>`)}</ol>` : ''}
                 ${podeReavaliar ? html`
                   <div class="ck-reav-botoes">
                     <span>${reav.length + 1}ª reavaliação:</span>
@@ -675,7 +675,8 @@
                   <div><strong>${i.texto}</strong>
                     <div class="selos">${ui.seloAvaliacao(x.avaliacao)}${reav.map((rv) => ui.seloSimples(rv.rodada + 'ª reav.: ' + rv.resultado, rv.resultado === 'C' ? 'selo-registrada' : 'selo-cancelada'))}</div>
                     ${x.descricao ? html`<p>${x.descricao}</p>` : ''}${x.observacao ? html`<p class="texto-menor">${x.observacao}</p>` : ''}
-                    ${reav.length ? html`<ol class="ck-reav-lista">${reav.map((rv) => html`<li class="${rv.resultado === 'C' ? 'ok' : 'nc'}">${icone(rv.resultado === 'C' ? 'checkCirculo' : 'x', 16)}<span><strong>${rv.rodada}ª reavaliação: ${rv.resultado === 'C' ? 'C — liberado' : 'NC'}</strong> · ${util.fmtDataHora(rv.em)}${rv.aposEnvio ? ' · depois do envio' : ''}</span></li>`)}</ol>` : ''}
+                    ${x.avaliacao === 'NC' && x.em ? html`<p class="texto-menor">Reprovado (NC) em ${util.fmtDataHora(x.em)}</p>` : ''}
+                    ${reav.length ? html`<ol class="ck-reav-lista">${CKL.execucoes.reavaliacoesComTempo(x).map((rv) => html`<li class="${rv.resultado === 'C' ? 'ok' : 'nc'}">${icone(rv.resultado === 'C' ? 'checkCirculo' : 'x', 16)}<span><strong>${rv.rodada}ª reavaliação: ${rv.resultado === 'C' ? 'C — liberado' : 'NC'}</strong> · ${util.fmtDataHora(rv.em)}${rv.minutos !== null ? ' · ' + util.fmtDuracao(rv.minutos) + ' depois' : ''}${rv.aposEnvio ? ' · depois do envio' : ''}</span></li>`)}</ol>` : ''}
                     ${pendente ? html`
                       <div class="ck-reav-botoes">
                         <span>Depois da nova limpeza, registre a ${reav.length + 1}ª reavaliação:</span>

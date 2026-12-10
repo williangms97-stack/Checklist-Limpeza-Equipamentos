@@ -58,11 +58,35 @@
     return ult && ult.resultado === 'C' ? ult.rodada : null;
   }
 
+  /** Quantas vezes o item foi reprovado: a avaliação NC mais cada reavaliação NC. */
+  function reprovacoes(r) {
+    if (!r || r.avaliacao !== 'NC') return 0;
+    return 1 + (r.reavaliacoes || []).filter(function (x) { return x.resultado === 'NC'; }).length;
+  }
+  /**
+   * Reavaliações do item com o tempo desde a reprovação anterior (tempo de nova limpeza):
+   * a 1ª conta a partir da avaliação NC; as seguintes, a partir da reavaliação anterior.
+   */
+  function reavaliacoesComTempo(r) {
+    var ant = r && r.em;
+    return ((r && r.reavaliacoes) || []).map(function (x) {
+      var o = Object.assign({}, x, { desdeEm: ant || null, minutos: util.minutosEntre(ant, x.em) });
+      ant = x.em;
+      return o;
+    });
+  }
+  /** Minutos da avaliação NC até a reavaliação que liberou o item (null se não liberado). */
+  function minutosAteLiberar(r) {
+    var rod = rodadaLiberacao(r);
+    return rod ? util.minutosEntre(r.em, r.reavaliacoes[rod - 1].em) : null;
+  }
+
   function itens(e) { return (e.modelo && e.modelo.itens) || []; }
 
   /** Números do checklist (usados no resumo, no painel e no relatório). */
   function resultado(e) {
-    var r = { total: 0, avaliados: 0, conformes: 0, naoConformes: 0, naoSolicitados: 0, liberadosReavaliacao: 0, naoLiberados: 0, rodadaLiberacao: null };
+    var r = { total: 0, avaliados: 0, conformes: 0, naoConformes: 0, naoSolicitados: 0, liberadosReavaliacao: 0, naoLiberados: 0, rodadaLiberacao: null,
+      reprovacoes: 0, minutosAteLiberar: null };
     itens(e).forEach(function (i) {
       r.total++;
       var x = e.respostas[i.id];
@@ -72,8 +96,13 @@
       else if (x.avaliacao === 'NS') r.naoSolicitados++;
       else {
         r.naoConformes++;
+        r.reprovacoes += reprovacoes(x);
         var rod = rodadaLiberacao(x);
-        if (rod) { r.liberadosReavaliacao++; r.rodadaLiberacao = Math.max(r.rodadaLiberacao || 0, rod); }
+        if (rod) {
+          r.liberadosReavaliacao++; r.rodadaLiberacao = Math.max(r.rodadaLiberacao || 0, rod);
+          var min = minutosAteLiberar(x);
+          if (min !== null) r.minutosAteLiberar = Math.max(r.minutosAteLiberar || 0, min);
+        }
         else r.naoLiberados++;
       }
     });
@@ -170,6 +199,9 @@
     podeReavaliarEnviado: podeReavaliarEnviado,
     situacaoFinal: situacaoFinal,
     rodadaLiberacao: rodadaLiberacao,
+    reprovacoes: reprovacoes,
+    reavaliacoesComTempo: reavaliacoesComTempo,
+    minutosAteLiberar: minutosAteLiberar,
     resultado: resultado,
     pendencias: pendencias,
     itens: itens,
@@ -364,7 +396,10 @@
     /**
      * Correção pelo administrador depois do envio, com motivo obrigatório.
      * mudancas: { cultivarAnterior, proximaCultivar, observacoes, termo, operadorNome,
-     *             itens: { <itemId>: { avaliacao, descricao, observacao } } }
+     *             dataExecucao (AAAA-MM-DD), iniciadoEm, concluidoEm (ISO),
+     *             itens: { <itemId>: { avaliacao, descricao, observacao, em, reavaliacoesEm: [ISO, ...] } } }
+     * Datas e horas normalmente vêm do celular; o administrador corrige quando o checklist
+     * foi lançado depois (ex.: preenchido no papel) ou o relógio do aparelho estava errado.
      */
     corrigir: function (id, mudancas, motivo) {
       var adm = CKL.auth.exigirAdm();
@@ -392,6 +427,19 @@
         if (mudancas.termo !== undefined && e.modelo.temTermo && mudancas.termo !== e.termo) {
           mudou('Termo de conclusão', cfg.ROTULO_TERMO[e.termo], cfg.ROTULO_TERMO[mudancas.termo]); e.termo = mudancas.termo;
         }
+        // datas e horários (checklist lançado depois, relógio do celular errado etc.)
+        var dh = function (v) { return v ? util.fmtDataHora(v) : '—'; };
+        if (mudancas.dataExecucao !== undefined && mudancas.dataExecucao !== e.dataExecucao) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(mudancas.dataExecucao || '')) throw Erro('Informe a data do checklist.');
+          mudou('Data do checklist', util.fmtData(e.dataExecucao), util.fmtData(mudancas.dataExecucao)); e.dataExecucao = mudancas.dataExecucao;
+        }
+        [['iniciadoEm', 'Início'], ['concluidoEm', 'Conclusão']].forEach(function (c) {
+          var v = mudancas[c[0]];
+          if (v === undefined || v === e[c[0]]) return;
+          if (!v) throw Erro('Informe o horário de ' + c[1].toLowerCase() + '.');
+          mudou(c[1], dh(e[c[0]]), dh(v)); e[c[0]] = v;
+        });
+        if (e.concluidoEm && e.iniciadoEm && e.concluidoEm < e.iniciadoEm) throw Erro('A conclusão não pode ser antes do início.');
         var u = CKL.auth.usuario();
         Object.keys(mudancas.itens || {}).forEach(function (itemId) {
           var item = itens(e).filter(function (i) { return i.id === itemId; })[0];
@@ -404,6 +452,22 @@
           }
           if (d.descricao !== undefined && util.limpar(d.descricao) !== util.limpar(r.descricao)) { mudou(nome + ' (descrição da NC)', r.descricao, d.descricao); r.descricao = String(d.descricao || ''); }
           if (d.observacao !== undefined && util.limpar(d.observacao) !== util.limpar(r.observacao)) { mudou(nome + ' (observação)', r.observacao, d.observacao); r.observacao = String(d.observacao || ''); }
+          if (d.em !== undefined && d.em !== r.em) {
+            if (!d.em) throw Erro(nome + ': informe a data e hora da avaliação.');
+            mudou(nome + ' (data/hora da avaliação)', dh(r.em), dh(d.em)); r.em = d.em;
+          }
+          (d.reavaliacoesEm || []).forEach(function (v, k) {
+            var rv = r.reavaliacoes[k];
+            if (!rv || v === undefined || v === rv.em) return;
+            if (!v) throw Erro(nome + ': informe a data e hora da ' + rv.rodada + 'ª reavaliação.');
+            mudou(nome + ' (data/hora da ' + rv.rodada + 'ª reavaliação)', dh(rv.em), dh(v)); rv.em = v;
+          });
+          // a ordem tem de fazer sentido: avaliação NC → 1ª → 2ª → 3ª reavaliação
+          var ant = r.em;
+          r.reavaliacoes.forEach(function (rv) {
+            if (ant && rv.em && rv.em < ant) throw Erro(nome + ': a ' + rv.rodada + 'ª reavaliação não pode ser antes da ' + (rv.rodada === 1 ? 'avaliação NC' : (rv.rodada - 1) + 'ª reavaliação') + '.');
+            ant = rv.em;
+          });
         });
         if (!evs.length) return e;
         if (r0(e)) throw Erro(r0(e));
@@ -419,8 +483,21 @@
             var enc = CKL.naoConformidades.encerramento(n, 'Avaliação do item corrigida pelo administrador: ' + motivo);
             ops.push({ colecao: 'naoConformidades', tipo: 'salvar', valor: enc.nc });
             evs.push(enc.evento);
+          } else if (r && r.avaliacao === 'NC') {
+            // a não conformidade acompanha datas e reavaliações corrigidas
+            var copiaNc = { registradaEm: r.em || n.registradaEm, dataExecucao: e.dataExecucao, reavaliacoes: copia(r.reavaliacoes || []), liberadoNaRodada: rodadaLiberacao(r) };
+            if (JSON.stringify([n.registradaEm, n.dataExecucao, n.reavaliacoes || [], n.liberadoNaRodada || null]) !==
+                JSON.stringify([copiaNc.registradaEm, copiaNc.dataExecucao, copiaNc.reavaliacoes, copiaNc.liberadoNaRodada || null])) {
+              ops.push({ colecao: 'naoConformidades', tipo: 'salvar', valor: Object.assign({}, n, copiaNc, { atualizadoEm: util.agora() }) });
+            }
           }
         });
+        if (e.liberadoEm) {
+          // liberação na reavaliação depois do envio: horário da última reavaliação que liberou
+          var lib = null;
+          itens(e).forEach(function (i) { var x = e.respostas[i.id], rod = rodadaLiberacao(x); if (rod) { var em = x.reavaliacoes[rod - 1].em; if (!lib || em > lib) lib = em; } });
+          if (lib) e.liberadoEm = lib;
+        }
         e.resultado = resultado(e);
         e.status = e.resultado.naoConformes > 0 ? ST.CONCLUIDO_NC : ST.CONCLUIDO;
         e.correcoes = (e.correcoes || []).concat([{ em: util.agora(), porId: adm.id, porNome: adm.nome, motivo: motivo, campos: campos }]);

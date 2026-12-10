@@ -28,6 +28,11 @@ Decisões validadas com o usuário em 23/11/2026 (detalhes em `ANALISE-DOS-CHECK
   Com todos liberados, o checklist mostra "Liberado na reavaliação" e o termo da UBS passa a Liberada
   (fica no histórico). Depois de 3 reavaliações NC: "Não liberado", faz-se um novo checklist.
   Precisa do `supabase/06_reavaliacao_apos_envio.sql`.
+- **Reprovações e tempo de limpeza (1.5.0, pedido em 10/12/2026):** cada reprovação fica com data e hora
+  do celular (a avaliação NC e cada reavaliação NC). O sistema mostra o tempo entre uma reprovação e a
+  reavaliação seguinte (tempo de nova limpeza) e o tempo da NC até a liberação. "Reprovações" = avaliação
+  NC + reavaliações NC; o item continua contando 1 NC (a não conformidade é uma só). Aparece no celular,
+  no painel (indicadores "Reprovações" e "Tempo médio até liberar"), no PDF e no Excel (tempos em minutos).
 - **Plano de ação, um por item NC** (O que será feito? · Como? · Quem? · Data prevista de conclusão).
   Obrigatório — "O que", "Quem" e "Data prevista" — enquanto o equipamento não for liberado na
   reavaliação; opcional se foi liberado. ("Como?" sempre opcional.)
@@ -71,7 +76,9 @@ por veículo, preenchido numa tela só (`js/dados/formularios-veiculos.js`, text
 - Cada checklist guarda: local, checklist, identificação, versão do documento e do modelo (cópia
   congelada do modelo), data, início, conclusão, responsável, operador do ponto, status, resultado.
 - **Depois de enviado, o operador não altera** (exceto as reavaliações dos itens NC, acima). Correção só pelo administrador, com motivo
-  obrigatório; cada campo alterado vai para o histórico (valor anterior → novo).
+  obrigatório; cada campo alterado vai para o histórico (valor anterior → novo). Desde a 1.5.0 a correção
+  inclui data do checklist, início, conclusão e a data/hora de cada avaliação e reavaliação (para checklist
+  lançado depois ou relógio errado); a ordem é conferida (NC → 1ª → 2ª → 3ª reavaliação).
 - **Não conformidade não se encerra sozinha** (nem ao concluir o checklist, nem ao liberar na
   reavaliação). Só o administrador encerra, com comentário; pode reabrir com motivo.
 - **"Previstos"**: sem regra de frequência por enquanto. O checklist é aberto manualmente a cada troca

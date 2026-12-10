@@ -9,10 +9,12 @@
   var util = CKL.util, cfg = CKL.config;
 
   function dh(iso) { return iso ? util.fmtDataHora(iso) : ''; }
+  /* a não conformidade vista como resposta de item (para reaproveitar as contas de tempo) */
+  function rNc(n) { return { avaliacao: 'NC', em: n.registradaEm, reavaliacoes: n.reavaliacoes || [] }; }
 
   function linhasChecklists(lista) {
     return lista.map(function (e) {
-      var r = e.resultado || CKL.execucoes.resultado(e);
+      var r = CKL.execucoes.resultado(e);
       return {
         'Protocolo': e.protocolo, 'Área': e.area, 'Checklist': e.nome, 'Identificação': e.identificacao,
         'Versão do documento': e.modelo && e.modelo.versaoDocumento, 'Versão do modelo': e.versaoModelo,
@@ -23,6 +25,7 @@
         'Status': cfg.ROTULO_STATUS[e.status], 'Termo (UBS)': e.termo ? cfg.ROTULO_TERMO[e.termo] : '',
         'Itens': r.total, 'Avaliados': r.avaliados, 'C': r.conformes, 'NC': r.naoConformes, 'Não solicitados': r.naoSolicitados,
         'Liberados na reavaliação': r.liberadosReavaliacao, 'Não liberados': r.naoLiberados,
+        'Reprovações (NC + reavaliações NC)': r.reprovacoes, 'Tempo da NC até liberar (min)': r.minutosAteLiberar === null ? '' : r.minutosAteLiberar,
         'Observações': e.observacoes, 'Corrigido pelo administrador': e.correcoes && e.correcoes.length ? 'Sim' : 'Não',
         'Envio': cfg.ROTULO_SITUACAO_ENVIO[CKL.sincronizacao.situacaoVisivel(e.situacaoEnvio)]
       };
@@ -33,7 +36,7 @@
     var out = [];
     lista.forEach(function (e) {
       CKL.execucoes.itens(e).forEach(function (i) {
-        var r = e.respostas[i.id] || {}, reav = r.reavaliacoes || [];
+        var r = e.respostas[i.id] || {}, reav = CKL.execucoes.reavaliacoesComTempo(r);
         var linha = {
           'Protocolo': e.protocolo, 'Área': e.area, 'Checklist': e.nome, 'Data': util.fmtData(e.dataExecucao),
           'Nº': i.ordem, 'Seção': i.secao || '', 'Item': i.texto,
@@ -41,9 +44,12 @@
         };
         for (var k = 0; k < cfg.MAX_REAVALIACOES; k++) {
           linha[(k + 1) + 'ª reavaliação'] = reav[k] ? reav[k].resultado + ' · ' + dh(reav[k].em) : '';
+          linha['Tempo até a ' + (k + 1) + 'ª (min)'] = reav[k] && reav[k].minutos !== null ? reav[k].minutos : '';
         }
-        var fin = CKL.execucoes.situacaoFinal(r);
+        var fin = CKL.execucoes.situacaoFinal(r), ate = CKL.execucoes.minutosAteLiberar(r);
         linha['Situação final'] = fin ? cfg.ROTULO_AVALIACAO[fin] : '';
+        linha['Reprovações'] = CKL.execucoes.reprovacoes(r);
+        linha['Tempo da NC até liberar (min)'] = ate === null ? '' : ate;
         linha['Descrição da NC'] = r.descricao || '';
         linha['Observação'] = r.observacao || '';
         linha['Fotos'] = (r.fotos || []).length;
@@ -59,8 +65,10 @@
         'Protocolo': n.protocolo, 'Área': n.area, 'Checklist': n.checklistNome, 'Data do checklist': util.fmtData(n.dataExecucao),
         'Nº do item': n.itemOrdem, 'Equipamento / item': n.itemTexto, 'Descrição da NC': n.descricao, 'Observação': n.observacao,
         'Registrada em': dh(n.registradaEm), 'Registrada por': n.registradaPorNome,
-        'Reavaliações': (n.reavaliacoes || []).map(function (x) { return x.rodada + 'ª ' + x.resultado; }).join(', '),
+        'Reavaliações': (n.reavaliacoes || []).map(function (x) { return x.rodada + 'ª ' + x.resultado + ' · ' + dh(x.em); }).join('; '),
         'Liberado na reavaliação': n.liberadoNaRodada ? n.liberadoNaRodada + 'ª' : 'Não',
+        'Reprovações': CKL.execucoes.reprovacoes(rNc(n)),
+        'Tempo da NC até liberar (min)': CKL.execucoes.minutosAteLiberar(rNc(n)) === null ? '' : CKL.execucoes.minutosAteLiberar(rNc(n)),
         'O que será feito?': n.plano && n.plano.oQue, 'Como?': n.plano && n.plano.como, 'Quem?': n.plano && n.plano.quem,
         'Data prevista de conclusão': n.plano && n.plano.dataPrevista ? util.fmtData(n.plano.dataPrevista) : '',
         'Situação': n.situacao === cfg.SITUACAO_NC.ENCERRADA ? 'Encerrada' : (CKL.naoConformidades.atrasada(n) ? 'Aberta (atrasada)' : 'Aberta'),

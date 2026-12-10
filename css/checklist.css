@@ -82,6 +82,8 @@
 .ck-reav-lista li { display: flex; align-items: flex-start; gap: 6px; font-size: 14px; }
 .ck-reav-lista li.ok { color: var(--ok); }
 .ck-reav-lista li.nc { color: var(--erro); }
+.ck-co-reav { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; white-space: nowrap; font-size: 13px; }
+.ck-co-reav input { min-width: 0; }
 .ck-reav-botoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ck-reav-botoes > span { flex-basis: 100%; font-size: 13.5px; font-weight: 600; color: var(--tinta-2); }
 .ck-reav-botoes .btn { flex: 1 1 130px; min-height: 48px; }
@@ -134,7 +136,7 @@
 
 /* ---------- Painel ---------- */
 @media (min-width: 1000px) { .ck-indicadores { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (min-width: 1360px) { .ck-indicadores { grid-template-columns: minmax(280px, 1.4fr) repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 1360px) { .ck-indicadores { grid-template-columns: minmax(280px, 1.4fr) repeat(3, minmax(0, 1fr)); } }
 .ck-indicador-nc .indicador-valor { color: var(--erro); }
 .ck-cartao-topo { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; padding: 14px 16px; border-bottom: 1px solid var(--linha); }
 .ck-cartao-topo h2 { font: 600 19px/1.2 var(--fonte-titulo); }
